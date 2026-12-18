@@ -22,7 +22,7 @@ describe('nodesentry', () => {
   it('prints the package version', async () => {
     expect(await nodesentry('version')).toEqual({
       code: 0,
-      out: '0.0.0\n',
+      out: '0.1.0\n',
       err: '',
     });
   });
