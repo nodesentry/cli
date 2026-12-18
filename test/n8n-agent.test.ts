@@ -76,7 +76,7 @@ async function lab(extraEnv: Record<string, string> = {}) {
     n8nFolder,
     output: () => output,
     start(command = [process.execPath, FAKE_N8N]) {
-      exited = run(['agent', '--', ...command], {
+      exited = run(['n8n', 'agent', '--', ...command], {
         out: (text) => (output += text),
         err: (text) => (output += text),
         env,
@@ -129,7 +129,7 @@ async function lab(extraEnv: Record<string, string> = {}) {
   };
 }
 
-describe('nodesentry agent', () => {
+describe('nodesentry n8n agent', () => {
   it('starts n8n with the verified pins and pushes what it installed', async () => {
     const audit = join(tmpdir(), `nodesentry-audit-${process.pid}.json`);
     await writeFile(
@@ -325,7 +325,7 @@ describe('nodesentry agent', () => {
 
   it('refuses to start without an instance id and token', async () => {
     let output = '';
-    const code = await run(['agent'], {
+    const code = await run(['n8n', 'agent'], {
       out: (text) => (output += text),
       err: (text) => (output += text),
       env: {},

@@ -2,11 +2,12 @@ import type { PolicyResponse } from '@nodesentry/agent-contracts';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { fetchPolicy, pushInventory } from '~/api';
-import { type AuditDigest, runAudit } from '~/audit';
-import type { AgentConfig } from '~/config';
-import { notInstalled, readInstalled } from '~/installed';
+import type { N8nAgentConfig } from '~/config';
 import type { Log } from '~/log';
-import { type N8nProcess, startN8n } from '~/n8n';
+import { type AuditDigest, runAudit } from '~/n8n/audit';
+import { notInstalled, readInstalled } from '~/n8n/installed';
+import { type N8nProcess, startN8n } from '~/n8n/process';
+import { readLastGood, saveLastGood } from '~/n8n/state';
 import {
   type Pin,
   describe,
@@ -16,15 +17,14 @@ import {
   sameList,
 } from '~/pins';
 import { verifyPin } from '~/registry';
-import { readLastGood, saveLastGood } from '~/state';
 
 type Launched =
   | { status: 'ready' }
   | { status: 'fell_back' }
   | { status: 'stopped'; code: number };
 
-export async function runAgent(
-  config: AgentConfig,
+export async function runN8nAgent(
+  config: N8nAgentConfig,
   command: readonly string[],
   log: Log,
   signal: AbortSignal,

@@ -6,12 +6,12 @@ import {
   policyResponse,
 } from '@nodesentry/agent-contracts';
 
-import type { AgentConfig } from '~/config';
+import type { InstanceConfig } from '~/config';
 
 class ApiError extends Error {}
 
 async function call(
-  config: AgentConfig,
+  config: InstanceConfig,
   method: 'GET' | 'PUT',
   resource: string,
   body?: unknown,
@@ -37,7 +37,7 @@ async function call(
 }
 
 export async function fetchPolicy(
-  config: AgentConfig,
+  config: InstanceConfig,
 ): Promise<PolicyResponse> {
   const response = await call(config, 'GET', 'policy');
   const parsed = policyResponse.safeParse(await response.json());
@@ -46,7 +46,7 @@ export async function fetchPolicy(
 }
 
 export async function pushInventory(
-  config: AgentConfig,
+  config: InstanceConfig,
   inventory: InventoryRequest,
 ): Promise<void> {
   if (!inventoryRequest.safeParse(inventory).success) {

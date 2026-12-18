@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { digestAudit } from '~/audit';
+import { digestAudit } from '~/n8n/audit';
 
 describe('digestAudit', () => {
   it('keeps the risk, titles and counts, and drops every location detail', () => {

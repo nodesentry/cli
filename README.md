@@ -4,7 +4,9 @@ The NodeSentry agent for self-hosted n8n. It keeps n8n's community nodes to the 
 
 ## How it works
 
-`nodesentry agent` replaces n8n's entrypoint and starts n8n as its own child process.
+`nodesentry n8n agent` replaces n8n's entrypoint and starts n8n as its own child process.
+
+Commands are grouped by platform (`nodesentry <platform> <command>`). n8n is the only platform today.
 
 1. Every poll (5 minutes by default), it fetches the instance's policy from the NodeSentry API with the instance token.
 2. It checks each new pin's checksum against `registry.npmjs.org`. A pin that does not match is left out.
@@ -27,10 +29,10 @@ docker run -d --name n8n \
   -e NODESENTRY_INSTANCE_ID=<instance id> \
   -e NODESENTRY_INSTANCE_TOKEN=<instance token> \
   --entrypoint tini \
-  n8nio/n8n:3.6.2 -- node /nodesentry/nodesentry.mjs agent
+  n8nio/n8n:3.6.2 -- node /nodesentry/nodesentry.mjs n8n agent
 ```
 
-To start n8n some other way, put the command after `--`: `nodesentry agent -- n8n start`. The default is `/docker-entrypoint.sh`, which keeps n8n's custom-certificate handling.
+To start n8n some other way, put the command after `--`: `nodesentry n8n agent -- n8n start`. The default is `/docker-entrypoint.sh`, which keeps n8n's custom-certificate handling.
 
 ## Settings
 
