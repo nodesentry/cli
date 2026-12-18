@@ -1,0 +1,4 @@
+{
+  "*.{ts,js,mjs,cjs}": ["eslint --fix", "prettier --write"],
+  "*.{md,yml,yaml,json}": ["prettier --write"]
+}

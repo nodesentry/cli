@@ -1,0 +1,50 @@
+{
+  "name": "@nodesentry/cli",
+  "version": "0.0.0",
+  "description": "NodeSentry agent and CLI for self-hosted n8n",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nodesentry/cli.git"
+  },
+  "type": "module",
+  "imports": {
+    "#package.json": "./package.json"
+  },
+  "bin": {
+    "nodesentry": "./dist/nodesentry.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm format:check && pnpm knip && pnpm test:scripts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "knip": "knip",
+    "test:scripts": "bash scripts/check-push-to-merged-branch.test.sh && for t in eslint-rules/*.test.mjs; do node \"$t\"; done",
+    "prepare": "husky || true"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@trivago/prettier-plugin-sort-imports": "6.0.3",
+    "@types/node": "~26.6.11",
+    "eslint": "10.15.0",
+    "husky": "9.1.7",
+    "knip": "6.48.0",
+    "lint-staged": "17.6.2",
+    "prettier": "3.10.1",
+    "tsdown": "0.23.10",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

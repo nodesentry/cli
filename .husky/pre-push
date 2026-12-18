@@ -1,0 +1,9 @@
+PUSHED_REFS=$(cat)
+STATUS=0
+if [ -f scripts/check-push-to-merged-branch.sh ]; then
+  printf '%s\n' "$PUSHED_REFS" | bash scripts/check-push-to-merged-branch.sh "$@" || STATUS=1
+fi
+if [ -f scripts/check-secrets-in-push.sh ]; then
+  printf '%s\n' "$PUSHED_REFS" | bash scripts/check-secrets-in-push.sh || STATUS=1
+fi
+exit "$STATUS"
