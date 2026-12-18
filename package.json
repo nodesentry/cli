@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@nodesentry/agent-contracts": "0.2.0",
+    "@nodesentry/agent-contracts": "0.3.0",
     "@trivago/prettier-plugin-sort-imports": "6.0.3",
     "@types/node": "~26.6.11",
     "eslint": "10.15.0",
