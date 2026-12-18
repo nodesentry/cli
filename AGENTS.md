@@ -1,0 +1,61 @@
+# NodeSentry CLI
+
+The public client for [NodeSentry](https://nodesentry.io). `nodesentry agent` runs next to a self-hosted n8n: it fetches the instance's policy from the NodeSentry API, applies it as n8n's community-package allowlist, and reports back what n8n loaded. Request and response schemas come from the published `@nodesentry/agent-contracts` package. Never copy them into this repo.
+
+## Always
+
+- Use `pnpm`. Commands are the scripts in `package.json`. Read it rather than guessing a name.
+- Before claiming code does or does not exist, search for it. Recommendations cite `file:line`.
+- Never add code comments except tool directives and the rare note that prevents a real mistake.
+- Never add lint or type suppressions (`eslint-disable`, `@ts-expect-error`) without asking first.
+- Never use empty catch blocks.
+- After three failed hypotheses while debugging, stop and report what was tried and ruled out.
+
+## Hard rules
+
+- Never execute downloaded package code: no `npm install` of community packages, no `require()` or `import()` of them, no lifecycle scripts. Only n8n installs packages, on the customer's machine.
+- Never touch a third-party n8n instance. Test against fakes, or the offline P2 lab in the private monorepo.
+- The instance token never appears in logs, output, errors, test snapshots or commits.
+- Say "risk indicator", never "malicious".
+- Tests use synthetic fixtures only.
+- Never put the owner's name or company name into external services.
+
+## Git and PRs
+
+- Branch names are short descriptive kebab-case, with no ticket ID and no `feat/`-style prefix. PR titles are plain imperative sentences.
+- One concern per PR, always based on `main`, never stacked.
+- Before opening a PR, run `/simplify` on the branch and apply its fixes.
+- Once a change is finished and `pnpm check` passes, commit, push and open the PR without asking.
+- Never merge, arm auto-merge, use `--no-verify`, request reviewers, post PR comments or trigger a bot review unless told to in this session.
+- Never create an npm package or trusted publisher, and never push a `v*` tag, without the owner's go-ahead in that session.
+
+## Before you…
+
+| Before you…                                      | Read                                      |
+| ------------------------------------------------ | ----------------------------------------- |
+| plan a non-trivial change                        | `.claude/rules/planning.md`               |
+| write or change application code                 | `.claude/rules/code-quality.md`           |
+| review a diff                                    | `.claude/rules/code-review.md`            |
+| touch lint, format, dead-code or git-hook config | `.claude/rules/linting-and-formatting.md` |
+| branch, commit or open a PR                      | `.claude/rules/git-and-prs.md`            |
+| change a CI workflow                             | `.claude/rules/ci.md`                     |
+| add a dependency or a third-party action         | `.claude/rules/supply-chain.md`           |
+| write or review a test                           | `.claude/rules/testing.md`                |
+| add or change config, env vars or secrets        | `.claude/rules/config-and-secrets.md`     |
+| change agent instructions, hooks or settings     | `.claude/rules/agent-setup.md`            |
+| write a PR body, plan, doc or README             | `.claude/rules/writing.md`                |
+
+## Layout
+
+| Path            | What                                                        |
+| --------------- | ----------------------------------------------------------- |
+| `src/bin.ts`    | The `nodesentry` executable                                 |
+| `src/cli.ts`    | Command dispatch                                            |
+| `test/`         | Entry-point tests; `test/support/` holds the network guard  |
+| `eslint-rules/` | Custom lint rules: `no-verbose-comments`, `no-double-casts` |
+| `scripts/`      | Git-hook and CI scripts                                     |
+
+## Local development
+
+- `pnpm install`, then `pnpm check` runs lint, typecheck, tests, build, the format check, knip and the script tests.
+- `pnpm build` writes one self-contained file, `dist/nodesentry.mjs`, with every dependency bundled.

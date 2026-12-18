@@ -1,0 +1,9 @@
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - '@nodesentry/*'
+saveExact: true
+engineStrict: true
+onlyBuiltDependencies:
+  - esbuild
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
