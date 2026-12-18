@@ -29,6 +29,12 @@ const B1 = pin('@acme/n8n-nodes-beta', '2.0.0');
 
 const homes: string[] = [];
 
+const AT = expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+
+function problemsOf(inventory: unknown) {
+  return (inventory as { problems?: unknown[] }).problems;
+}
+
 afterEach(async () => {
   vi.unstubAllGlobals();
   await Promise.all(
@@ -204,13 +210,24 @@ describe('nodesentry n8n agent', () => {
     agent.api.policy = { pins: [A1, B1], unpinned: [] };
 
     agent.start();
-    await until(() => agent.api.inventories.length > 0);
+    await until(() => agent.api.inventories.length > 2);
     await agent.stop();
 
     expect(await agent.starts()).toEqual([[A1]]);
     expect(agent.output()).toContain(
       'leaving out @acme/n8n-nodes-beta@2.0.0: its checksum does not match the npm registry',
     );
+    const [first, ...later] = agent.api.inventories.map(problemsOf);
+    expect(first).toEqual([
+      {
+        kind: 'pin_left_out',
+        name: B1.name,
+        version: B1.version,
+        reason: 'checksum_mismatch',
+        at: AT,
+      },
+    ]);
+    for (const problems of later) expect(problems).toEqual(first);
   });
 
   it('restarts n8n only when the policy changes', async () => {
@@ -247,6 +264,10 @@ describe('nodesentry n8n agent', () => {
 
     expect(await agent.starts()).toEqual([[A1], [B1, A1], [A1]]);
     expect(await agent.lastGood()).toEqual([A1]);
+    expect(problemsOf(agent.api.inventories[0])).toBeUndefined();
+    expect(problemsOf(agent.api.inventories.at(-1))).toEqual([
+      { kind: 'start_failed', at: AT },
+    ]);
     expect(agent.output()).toContain(
       'n8n exited with code 1 before it was ready',
     );
@@ -264,7 +285,18 @@ describe('nodesentry n8n agent', () => {
 
     expect(await agent.starts()).toEqual([[A2], []]);
     expect(await agent.installed()).toEqual({});
-    expect(agent.api.inventories.at(-1)).toEqual({ packages: [] });
+    expect(agent.api.inventories.at(-1)).toEqual({
+      packages: [],
+      problems: [
+        {
+          kind: 'pin_left_out',
+          name: A2.name,
+          version: A2.version,
+          reason: 'not_installed',
+          at: AT,
+        },
+      ],
+    });
     expect(agent.output()).toContain(
       'n8n did not install n8n-nodes-alpha@1.1.0; leaving it out',
     );
@@ -309,6 +341,7 @@ describe('nodesentry n8n agent', () => {
     expect(agent.api.inventories[0]).toEqual({
       packages: [{ name: 'n8n-nodes-alpha', version: '1.0.0' }],
       audit: {},
+      problems: [{ kind: 'install_unverified', at: AT }],
     });
     expect(agent.output()).toContain('cannot verify what n8n installed');
   });

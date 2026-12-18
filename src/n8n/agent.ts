@@ -1,4 +1,9 @@
-import type { PolicyResponse } from '@nodesentry/agent-contracts';
+import {
+  type AgentProblem,
+  type LeftOutReason,
+  type PolicyResponse,
+  agentProblem,
+} from '@nodesentry/agent-contracts';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { fetchPolicy, pushInventory } from '~/api';
@@ -18,6 +23,31 @@ import {
 } from '~/pins';
 import { verifyPin } from '~/registry';
 
+type Problem =
+  | { kind: 'pin_left_out'; pin: Pin; reason: LeftOutReason }
+  | { kind: 'start_failed' | 'install_unverified' };
+
+function problemKey(problem: Problem): string {
+  return problem.kind === 'pin_left_out'
+    ? `${problem.kind}:${pinKey(problem.pin)}:${problem.reason}`
+    : problem.kind;
+}
+
+function toReport(problem: Problem, at: string): AgentProblem[] {
+  const report =
+    problem.kind === 'pin_left_out'
+      ? {
+          kind: problem.kind,
+          name: problem.pin.name,
+          version: problem.pin.version,
+          reason: problem.reason,
+          at,
+        }
+      : { kind: problem.kind, at };
+  const parsed = agentProblem.safeParse(report);
+  return parsed.success ? [parsed.data] : [];
+}
+
 type Launched =
   | { status: 'ready' }
   | { status: 'fell_back' }
@@ -30,7 +60,9 @@ export async function runN8nAgent(
   signal: AbortSignal,
 ): Promise<number> {
   let verified = new Set<string>();
-  let leftOut = new Set<string>();
+  let leftOut = new Map<string, Pin>();
+  let policyProblems: Problem[] = [];
+  let problemsSince = new Map<string, string>();
   let shownNotices = new Set<string>();
   let notices = new Set<string>();
   let lastGood: Pin[] | null = null;
@@ -56,10 +88,12 @@ export async function runN8nAgent(
     }
     const keys = new Set(policy.pins.map(pinKey));
     verified = new Set([...verified].filter((key) => keys.has(key)));
-    leftOut = new Set([...leftOut].filter((key) => keys.has(key)));
+    leftOut = new Map([...leftOut].filter(([key]) => keys.has(key)));
+    policyProblems = [];
     const candidates = policy.pins.filter((pin) => {
       if (isWritable(pin)) return !leftOut.has(pinKey(pin));
       notice(`leaving out ${describe(pin)}: the policy gave no valid checksum`);
+      policyProblems.push({ kind: 'pin_left_out', pin, reason: 'no_checksum' });
       return false;
     });
     const results = await Promise.all(
@@ -75,11 +109,17 @@ export async function runN8nAgent(
         verified.add(pinKey(pin));
         return true;
       }
+      const mismatch = result?.status === 'mismatch';
       notice(
-        result?.status === 'mismatch'
+        mismatch
           ? `leaving out ${describe(pin)}: its checksum does not match the npm registry`
           : `leaving out ${describe(pin)} for now: cannot check it against the npm registry (${result?.reason})`,
       );
+      policyProblems.push({
+        kind: 'pin_left_out',
+        pin,
+        reason: mismatch ? 'checksum_mismatch' : 'registry_unreachable',
+      });
       return false;
     });
     return packageList(pins);
@@ -143,7 +183,7 @@ export async function runN8nAgent(
     }
     for (const pin of missing) {
       log(`n8n did not install ${describe(pin)}; leaving it out`);
-      leftOut.add(pinKey(pin));
+      leftOut.set(pinKey(pin), pin);
     }
     const rest = pins.filter((pin) => !missing.includes(pin));
     const relaunched = await launch(rest);
@@ -151,8 +191,29 @@ export async function runN8nAgent(
     return relaunched;
   }
 
+  function currentProblems(unverified: boolean): AgentProblem[] {
+    const problems: Problem[] = [
+      ...policyProblems,
+      ...[...leftOut.values()].map((pin) => ({
+        kind: 'pin_left_out' as const,
+        pin,
+        reason: 'not_installed' as const,
+      })),
+      ...(crashedList ? [{ kind: 'start_failed' as const }] : []),
+      ...(unverified ? [{ kind: 'install_unverified' as const }] : []),
+    ];
+    const now = new Date().toISOString();
+    const dated = problems.map((problem) => {
+      const key = problemKey(problem);
+      return { key, problem, at: problemsSince.get(key) ?? now };
+    });
+    problemsSince = new Map(dated.map(({ key, at }) => [key, at]));
+    return dated.flatMap(({ problem, at }) => toReport(problem, at));
+  }
+
   async function sync(current: N8nProcess): Promise<void> {
     const installed = await readInstalled(config.n8nFolder);
+    const problems = currentProblems(installed.status === 'unverified');
     const packages =
       installed.status === 'read'
         ? installed.packages
@@ -170,6 +231,7 @@ export async function runN8nAgent(
     await pushInventory(config, {
       packages,
       ...(audit ? { audit } : {}),
+      ...(problems.length > 0 ? { problems } : {}),
     }).catch((error: unknown) =>
       log(`could not push the inventory: ${String(error)}`),
     );
