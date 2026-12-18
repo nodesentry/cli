@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip/schema.json",
-  "entry": ["test/**/*.test.ts", "eslint-rules/*.test.mjs"],
+  "entry": ["src/**/*.test.ts", "test/**/*.test.ts", "eslint-rules/*.test.mjs"],
   "project": [
     "src/**/*.ts",
     "test/**/*.ts",

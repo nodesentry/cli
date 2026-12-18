@@ -1,6 +1,6 @@
 # NodeSentry CLI
 
-The public client for [NodeSentry](https://nodesentry.io). `nodesentry agent` runs next to a self-hosted n8n: it fetches the instance's policy from the NodeSentry API, applies it as n8n's community-package allowlist, and reports back what n8n loaded. Request and response schemas come from the published `@nodesentry/agent-contracts` package. Never copy them into this repo.
+The public client for [NodeSentry](https://nodesentry.io). Commands are grouped by platform: `nodesentry <platform> <command>`. n8n is the only platform so far, and each platform's code lives in its own folder under `src/`. `nodesentry n8n agent` runs next to a self-hosted n8n: it fetches the instance's policy from the NodeSentry API, applies it as n8n's community-package allowlist, and reports back what n8n loaded. Request and response schemas come from the published `@nodesentry/agent-contracts` package. Never copy them into this repo.
 
 ## Always
 
@@ -51,13 +51,18 @@ A `v*` tag runs `.github/workflows/publish.yml` in the GitHub environment `npm`,
 
 ## Layout
 
-| Path            | What                                                        |
-| --------------- | ----------------------------------------------------------- |
-| `src/bin.ts`    | The `nodesentry` executable                                 |
-| `src/cli.ts`    | Command dispatch                                            |
-| `test/`         | Entry-point tests; `test/support/` holds the network guard  |
-| `eslint-rules/` | Custom lint rules: `no-verbose-comments`, `no-double-casts` |
-| `scripts/`      | Git-hook and CI scripts                                     |
+| Path                                           | What                                                                                                                 |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `src/bin.ts`                                   | The `nodesentry` executable                                                                                          |
+| `src/cli.ts`                                   | Top-level dispatch by platform                                                                                       |
+| `src/config.ts`                                | The only reader of the environment: instance settings shared by every platform, plus each platform's own             |
+| `src/api.ts`, `src/registry.ts`, `src/pins.ts` | Shared by every platform: the NodeSentry API client, the npm registry check, pin rules                               |
+| `src/n8n/`                                     | n8n: its commands, the agent loop, starting n8n, reading what it installed, `n8n audit`                              |
+| `test/`                                        | Entry-point tests. `test/support/` holds the network guard and the fakes; `test/fixtures/fake-n8n.mjs` is a fake n8n |
+| `eslint-rules/`                                | Custom lint rules: `no-verbose-comments`, `no-double-casts`                                                          |
+| `scripts/`                                     | Git-hook and CI scripts                                                                                              |
+
+A new platform gets its own folder under `src/` and its own `nodesentry <platform>` commands. Do not add an abstraction over platforms until a second one exists.
 
 ## Local development
 

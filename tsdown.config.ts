@@ -6,6 +6,6 @@ export default defineConfig({
   platform: 'node',
   target: 'node26',
   outExtensions: () => ({ js: '.mjs' }),
-  noExternal: [/.*/],
+  deps: { alwaysBundle: [/.*/] },
   dts: false,
 });

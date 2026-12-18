@@ -16,7 +16,7 @@ describe('nodesentry', () => {
   it('prints usage with no command', async () => {
     const result = await nodesentry();
     expect(result.code).toBe(0);
-    expect(result.out).toContain('Usage: nodesentry <command>');
+    expect(result.out).toContain('Usage: nodesentry <platform> <command>');
   });
 
   it('prints the package version', async () => {
@@ -27,9 +27,21 @@ describe('nodesentry', () => {
     });
   });
 
+  it('refuses an n8n command it does not know', async () => {
+    const result = await nodesentry('n8n', 'frobnicate');
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('Unknown n8n command: frobnicate');
+  });
+
+  it('refuses the old platform-less agent command', async () => {
+    const result = await nodesentry('agent');
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('Unknown platform or command: agent');
+  });
+
   it('refuses an unknown command with exit code 2', async () => {
     const result = await nodesentry('frobnicate');
     expect(result.code).toBe(2);
-    expect(result.err).toContain('Unknown command: frobnicate');
+    expect(result.err).toContain('Unknown platform or command: frobnicate');
   });
 });
