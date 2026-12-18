@@ -29,6 +29,10 @@ The public client for [NodeSentry](https://nodesentry.io). `nodesentry agent` ru
 - Never merge, arm auto-merge, use `--no-verify`, request reviewers, post PR comments or trigger a bot review unless told to in this session.
 - Never create an npm package or trusted publisher, and never push a `v*` tag, without the owner's go-ahead in that session.
 
+## Releasing
+
+A `v*` tag runs `.github/workflows/publish.yml` in the GitHub environment `npm`, which only `v*` tags may deploy to. It checks that the tag matches `package.json`, runs the checks and the build, and publishes `@nodesentry/cli` to npm through trusted publishing (OIDC, no stored token) with provenance. To release: a PR bumps `version`, then, with the owner's go-ahead, push the tag `v<version>` on the merged commit.
+
 ## Before you…
 
 | Before you…                                      | Read                                      |
