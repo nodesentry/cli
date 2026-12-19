@@ -4,3 +4,12 @@ export type Io = {
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
 };
+
+export class CommandError extends Error {
+  constructor(
+    message: string,
+    readonly exitCode: number,
+  ) {
+    super(message);
+  }
+}

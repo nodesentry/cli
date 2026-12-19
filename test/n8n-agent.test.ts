@@ -313,7 +313,7 @@ describe('nodesentry n8n agent', () => {
 
     expect(await agent.starts()).toEqual([[A1]]);
     expect(agent.output()).toContain(
-      'could not fetch the policy: Error: GET policy got 403 license_inactive',
+      'could not fetch the policy: Error: GET instances/inst-1/policy got 403 license_inactive',
     );
   });
 
