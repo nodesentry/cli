@@ -12,8 +12,8 @@ importers:
         specifier: 10.0.1
         version: 10.0.1(eslint@10.15.0(jiti@2.7.0))
       '@nodesentry/agent-contracts':
-        specifier: 0.3.0
-        version: 0.3.0
+        specifier: 0.4.0
+        version: 0.4.0
       '@trivago/prettier-plugin-sort-imports':
         specifier: 6.0.3
         version: 6.0.3(prettier@3.10.1)
@@ -196,8 +196,8 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
 
-  '@nodesentry/agent-contracts@0.3.0':
-    resolution: {integrity: sha512-/d6A8mjWfSxsjl+jzQKoxiQf/pCsmY4Jf3oAG6leI/8NnTGYWhuqBY2dDPckqS+4LDBe5Tlevr5vtuAHbkz9cQ==}
+  '@nodesentry/agent-contracts@0.4.0':
+    resolution: {integrity: sha512-AwsbDzwtxHiGw9XZEH2wjyf6L8W+Satyn/xQzNxFYCqrrzjWhMzjcTm/qX0uqAm6qDyfz7uiCZbVhytnkSuqxA==}
     engines: {node: '>=22'}
 
   '@oxc-parser/binding-android-arm-eabi@0.156.0':
@@ -1661,7 +1661,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@nodesentry/agent-contracts@0.3.0':
+  '@nodesentry/agent-contracts@0.4.0':
     dependencies:
       zod: 4.6.7
 

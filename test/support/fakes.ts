@@ -1,3 +1,7 @@
+import type {
+  FindingsResponse,
+  PinsResponse,
+} from '@nodesentry/agent-contracts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -7,26 +11,72 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
 }
 
+const PACKAGE_ROUTE =
+  /^\/v1\/packages\/((?:@[^/]+\/)?[^/]+)(?:\/versions\/([^/]+)\/findings)?$/;
+
 export class FakeNodesentryApi {
   readonly host = 'api.test';
   readonly inventories: unknown[] = [];
   readonly authorizations: (string | null)[] = [];
+  readonly pinRequests: unknown[] = [];
+  readonly paths: string[] = [];
+  readonly latest = new Map<string, string>();
+  readonly findings = new Map<string, FindingsResponse>();
+  readonly pins = new Map<string, PinsResponse['pins'][number]>();
   policy: unknown = { pins: [], unpinned: [] };
   policyStatus = 200;
+  inventoryStatus = 204;
+  rateLimited = false;
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     this.authorizations.push(request.headers.get('authorization'));
+    this.paths.push(url.pathname);
+    if (this.rateLimited) return json({ error: 'rate_limited' }, 429);
+    const lookup = PACKAGE_ROUTE.exec(url.pathname);
+    if (lookup) return this.lookup(lookup.slice(1));
+    if (url.pathname === '/v1/pins' && request.method === 'POST') {
+      return this.pin(await request.json());
+    }
     if (url.pathname === '/v1/instances/inst-1/policy') {
       return this.policyStatus === 200
         ? json(this.policy)
         : json({ error: 'license_inactive' }, this.policyStatus);
     }
     if (url.pathname === '/v1/instances/inst-1/inventory') {
+      if (this.inventoryStatus !== 204) {
+        return json({ error: 'unauthorized' }, this.inventoryStatus);
+      }
       this.inventories.push(await request.json());
       return new Response(null, { status: 204 });
     }
     return json({ error: 'not_found' }, 404);
+  }
+
+  private lookup([encodedName, encodedVersion]: (string | undefined)[]) {
+    const name = decodeURIComponent(encodedName ?? '');
+    if (encodedVersion === undefined) {
+      const latestVersion = this.latest.get(name);
+      return latestVersion
+        ? json({ name, latestVersion, versions: [] })
+        : json({ error: 'not_found' }, 404);
+    }
+    const found = this.findings.get(
+      `${name}@${decodeURIComponent(encodedVersion)}`,
+    );
+    return found ? json(found) : json({ error: 'not_found' }, 404);
+  }
+
+  private pin(body: unknown): Response {
+    this.pinRequests.push(body);
+    const { packages } = body as {
+      packages: { name: string; version: string | null }[];
+    };
+    const pins = packages.map(
+      ({ name, version }) =>
+        this.pins.get(name) ?? { status: 'not_tracked', name, version },
+    );
+    return json({ pins });
   }
 }
 
