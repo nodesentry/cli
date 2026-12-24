@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { clearInterval, setInterval } from 'node:timers';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const folder = join(process.env.N8N_USER_FOLDER, '.n8n');
 const nodes = join(folder, 'nodes');
@@ -16,6 +17,11 @@ const packageJson = join(nodes, 'package.json');
 const ready = join(folder, 'ready');
 
 if (process.argv[2] === 'audit') {
+  if (process.env.FAKE_N8N_AUDIT_HANGS) {
+    process.on('SIGTERM', () => {});
+    writeFileSync(join(folder, 'auditing'), String(process.pid));
+    await sleep(15_000);
+  }
   const audit = process.env.FAKE_N8N_AUDIT;
   process.stdout.write('Loading audit\n');
   process.stdout.write(

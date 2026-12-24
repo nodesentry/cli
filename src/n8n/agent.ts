@@ -221,13 +221,14 @@ export async function runN8nAgent(
     let audit: AuditDigest | undefined;
     if (Date.now() - lastAuditAt >= config.auditMs) {
       lastAuditAt = Date.now();
-      audit = await runAudit(config.n8nBin, config.childEnv).catch(
+      audit = await runAudit(config.n8nBin, config.childEnv, signal).catch(
         (error: unknown) => {
-          log(`n8n audit failed: ${String(error)}`);
+          if (!signal.aborted) log(`n8n audit failed: ${String(error)}`);
           return undefined;
         },
       );
     }
+    if (signal.aborted) return;
     await pushInventory(config, {
       packages,
       ...(audit ? { audit } : {}),

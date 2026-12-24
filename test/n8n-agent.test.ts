@@ -50,6 +50,15 @@ async function until(condition: () => boolean | Promise<boolean>) {
   }
 }
 
+function isRunning(pid: number) {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
 async function lab(extraEnv: Record<string, string> = {}) {
   const home = await mkdtemp(join(tmpdir(), 'nodesentry-agent-'));
   homes.push(home);
@@ -344,6 +353,22 @@ describe('nodesentry n8n agent', () => {
       problems: [{ kind: 'install_unverified', at: AT }],
     });
     expect(agent.output()).toContain('cannot verify what n8n installed');
+  });
+
+  it('stops during an audit without waiting for it or pushing an inventory', async () => {
+    const agent = await lab({ FAKE_N8N_AUDIT_HANGS: '1' });
+    const auditing = join(agent.n8nFolder, 'auditing');
+    agent.start();
+    await until(
+      async () => (await readFile(auditing, 'utf8').catch(() => '')) !== '',
+    );
+    const auditPid = Number(await readFile(auditing, 'utf8'));
+
+    expect(await agent.stop()).toBe(0);
+
+    await until(() => !isRunning(auditPid));
+    expect(agent.api.inventories).toEqual([]);
+    expect(agent.output()).not.toContain('n8n audit failed');
   });
 
   it('exits with an error when n8n stops on its own', async () => {
