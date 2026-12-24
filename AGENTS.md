@@ -31,7 +31,7 @@ The public client for [NodeSentry](https://nodesentry.io). Commands are grouped 
 
 ## Releasing
 
-A `v*` tag runs `.github/workflows/publish.yml` in the GitHub environment `npm`, which only `v*` tags may deploy to. It checks that the tag matches `package.json`, runs the checks and the build, and publishes `@nodesentry/cli` to npm through trusted publishing (OIDC, no stored token) with provenance. To release: a PR bumps `version`, then, with the owner's go-ahead, push the tag `v<version>` on the merged commit.
+A `v*` tag runs `.github/workflows/publish.yml` in the GitHub environment `npm`, which only `v*` tags may deploy to. It checks that the tag matches `package.json`, runs the checks and the build, and publishes `@nodesentry/cli` to npm through trusted publishing (OIDC, no stored token) with provenance. A second job then creates the GitHub release for the tag, with `nodesentry.mjs` and `nodesentry.mjs.sha256` attached. The README's Docker steps download both from the latest release. To release: a PR bumps `version`, then, with the owner's go-ahead, push the tag `v<version>` on the merged commit.
 
 ## Before you…
 
