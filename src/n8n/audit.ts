@@ -45,11 +45,21 @@ export function digestAudit(stdout: string): AuditDigest | undefined {
 export async function runAudit(
   n8nBin: string,
   env: NodeJS.ProcessEnv,
+  signal: AbortSignal,
 ): Promise<AuditDigest | undefined> {
-  const { stdout } = await run(n8nBin, ['audit'], {
+  signal.throwIfAborted();
+  const audit = run(n8nBin, ['audit'], {
     env,
+    killSignal: 'SIGKILL',
     timeout: 300_000,
     maxBuffer: 16 * 1024 * 1024,
   });
-  return digestAudit(stdout);
+  const kill = () => audit.child.kill('SIGKILL');
+  signal.addEventListener('abort', kill, { once: true });
+  try {
+    const { stdout } = await audit;
+    return digestAudit(stdout);
+  } finally {
+    signal.removeEventListener('abort', kill);
+  }
 }
