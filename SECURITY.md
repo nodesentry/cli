@@ -1,6 +1,6 @@
 # Security policy
 
-Report a vulnerability in the NodeSentry CLI or agent by email to [hello@nodesentry.io](mailto:hello@nodesentry.io). Do not open a public issue for it.
+Report a vulnerability in the NodeSentry CLI or agent [privately on GitHub](https://github.com/nodesentry/cli/security/advisories/new) or by email to [hello@nodesentry.io](mailto:hello@nodesentry.io). Do not open a public issue for it.
 
 Include:
 
