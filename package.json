@@ -1,6 +1,6 @@
 {
   "name": "@nodesentry/cli",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "NodeSentry agent and CLI for self-hosted n8n",
   "license": "MIT",
   "repository": {
