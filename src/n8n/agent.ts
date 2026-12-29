@@ -12,8 +12,9 @@ import type { Log } from '~/log';
 import { type AuditDigest, runAudit } from '~/n8n/audit';
 import { notInstalled, readInstalled } from '~/n8n/installed';
 import { type N8nProcess, startN8n } from '~/n8n/process';
-import { readLastGood, saveLastGood } from '~/n8n/state';
+import { type SavedList, readLastGood, saveLastGood } from '~/n8n/state';
 import {
+  type PackageList,
   type Pin,
   describe,
   isWritable,
@@ -22,6 +23,8 @@ import {
   sameList,
 } from '~/pins';
 import { verifyPin } from '~/registry';
+
+const DASHBOARD_URL = 'https://nodesentry.io/dashboard';
 
 type Problem =
   | { kind: 'pin_left_out'; pin: Pin; reason: LeftOutReason }
@@ -48,6 +51,13 @@ function toReport(problem: Problem, at: string): AgentProblem[] {
   return parsed.success ? [parsed.data] : [];
 }
 
+function whyNothingApplies(policy: PolicyResponse | undefined): string {
+  if (!policy) return 'there is no approved list to apply';
+  return policy.pins.length + policy.unpinned.length > 0
+    ? 'no approved package can be applied yet'
+    : 'nothing is approved';
+}
+
 type Launched =
   | { status: 'ready' }
   | { status: 'fell_back' }
@@ -65,8 +75,8 @@ export async function runN8nAgent(
   let problemsSince = new Map<string, string>();
   let shownNotices = new Set<string>();
   let notices = new Set<string>();
-  let lastGood: Pin[] | null = null;
-  let crashedList: Pin[] | null = null;
+  let lastGood: SavedList | null = null;
+  let crashedList: PackageList | null = null;
   let n8n: N8nProcess | undefined;
   let lastAuditAt = 0;
 
@@ -125,14 +135,34 @@ export async function runN8nAgent(
     return packageList(pins);
   }
 
-  async function start(pins: Pin[]) {
+  async function keepsInstalled(pins: Pin[]): Promise<boolean> {
+    if (pins.length > 0 || lastGood?.appliedApprovals) return false;
+    if (n8n) return n8n.list === 'as_installed';
+    const installed = await readInstalled(config.n8nFolder);
+    return installed.status === 'unverified' || installed.packages.length > 0;
+  }
+
+  async function nextList(
+    pins: Pin[],
+    policy: PolicyResponse | undefined,
+  ): Promise<PackageList> {
+    if (!(await keepsInstalled(pins))) return pins;
+    notice(
+      `${whyNothingApplies(policy)}, so n8n keeps the community packages it has. Approve every package you want to keep at ${DASHBOARD_URL}. After the first approval, the agent removes every package that is not approved.`,
+    );
+    return 'as_installed';
+  }
+
+  async function start(list: PackageList) {
     log(
-      `starting n8n with ${pins.length} community package(s): ${pins.map(describe).join(', ') || 'none'}`,
+      list === 'as_installed'
+        ? 'starting n8n with the community packages it already has'
+        : `starting n8n with ${list.length} community package(s): ${list.map(describe).join(', ') || 'none'}`,
     );
     const { process, started } = await startN8n({
       command,
       env: config.childEnv,
-      pins,
+      list,
       readinessUrl: config.readinessUrl,
       readyTimeoutMs: config.readyTimeoutMs,
       log,
@@ -142,23 +172,27 @@ export async function runN8nAgent(
     return started;
   }
 
-  async function remember(pins: Pin[]) {
-    lastGood = pins;
-    await saveLastGood(config.n8nFolder, pins).catch((error: unknown) =>
+  async function remember(pins: Pin[], applied = pins) {
+    lastGood = {
+      pins,
+      appliedApprovals: lastGood?.appliedApprovals || applied.length > 0,
+    };
+    await saveLastGood(config.n8nFolder, lastGood).catch((error: unknown) =>
       log(`could not save the last good list: ${String(error)}`),
     );
   }
 
-  async function launch(pins: Pin[]): Promise<Launched> {
+  async function launch(list: PackageList): Promise<Launched> {
     await n8n?.stop();
-    const first = await start(pins);
+    const first = await start(list);
     if (signal.aborted) return { status: 'stopped', code: 0 };
     if (first.status === 'ready') return first;
     const code = first.code ?? 1;
     log(`n8n exited with code ${code} before it was ready`);
-    crashedList = pins;
-    const fallback = lastGood ?? [];
-    if (sameList(fallback, pins)) return { status: 'stopped', code };
+    if (list === 'as_installed') return { status: 'stopped', code };
+    crashedList = list;
+    const fallback = lastGood?.pins ?? [];
+    if (sameList(fallback, list)) return { status: 'stopped', code };
     log('restarting n8n with the last list that started cleanly');
     const second = await start(fallback);
     if (signal.aborted) return { status: 'stopped', code: 0 };
@@ -167,27 +201,27 @@ export async function runN8nAgent(
       : { status: 'stopped', code: second.code ?? 1 };
   }
 
-  async function apply(pins: Pin[]): Promise<Launched> {
+  async function apply(list: PackageList): Promise<Launched> {
     lastAuditAt = 0;
-    const launched = await launch(pins);
-    if (launched.status !== 'ready') return launched;
+    const launched = await launch(list);
+    if (launched.status !== 'ready' || list === 'as_installed') return launched;
     const installed = await readInstalled(config.n8nFolder);
     if (installed.status === 'unverified') {
       notice(`cannot verify what n8n installed: ${installed.reason}`);
     }
     const missing =
-      installed.status === 'read' ? notInstalled(pins, installed.packages) : [];
+      installed.status === 'read' ? notInstalled(list, installed.packages) : [];
     if (missing.length === 0) {
-      await remember(pins);
+      await remember(list);
       return launched;
     }
     for (const pin of missing) {
       log(`n8n did not install ${describe(pin)}; leaving it out`);
       leftOut.set(pinKey(pin), pin);
     }
-    const rest = pins.filter((pin) => !missing.includes(pin));
+    const rest = list.filter((pin) => !missing.includes(pin));
     const relaunched = await launch(rest);
-    if (relaunched.status === 'ready') await remember(rest);
+    if (relaunched.status === 'ready') await remember(rest, list);
     return relaunched;
   }
 
@@ -214,10 +248,11 @@ export async function runN8nAgent(
   async function sync(current: N8nProcess): Promise<void> {
     const installed = await readInstalled(config.n8nFolder);
     const problems = currentProblems(installed.status === 'unverified');
+    const applied = current.list === 'as_installed' ? [] : current.list;
     const packages =
       installed.status === 'read'
         ? installed.packages
-        : current.pins.map(({ name, version }) => ({ name, version }));
+        : applied.map(({ name, version }) => ({ name, version }));
     let audit: AuditDigest | undefined;
     if (Date.now() - lastAuditAt >= config.auditMs) {
       lastAuditAt = Date.now();
@@ -248,16 +283,16 @@ export async function runN8nAgent(
   async function reconcile(running: N8nProcess): Promise<Launched | undefined> {
     const policy = await poll();
     if (!policy) return undefined;
-    const pins = await desiredList(policy);
-    if (sameList(pins, running.pins)) {
+    const list = await nextList(await desiredList(policy), policy);
+    if (sameList(list, running.list)) {
       crashedList = null;
       return undefined;
     }
-    if (crashedList && sameList(pins, crashedList)) {
+    if (crashedList && sameList(list, crashedList)) {
       notice('not applying the policy again: n8n did not start with it');
       return undefined;
     }
-    return apply(pins);
+    return apply(list);
   }
 
   try {
@@ -265,17 +300,12 @@ export async function runN8nAgent(
       log(`ignoring the saved list: ${String(error)}`);
       return null;
     });
-    for (const pin of lastGood ?? []) verified.add(pinKey(pin));
+    for (const pin of lastGood?.pins ?? []) verified.add(pinKey(pin));
     const policy = await poll();
-    if (!policy) {
-      log(
-        lastGood
-          ? 'using the last list that started cleanly'
-          : 'starting with no community packages',
-      );
-    }
+    if (!policy && lastGood) log('using the last list that started cleanly');
+    const pins = policy ? await desiredList(policy) : (lastGood?.pins ?? []);
     let launched: Launched | undefined = await apply(
-      policy ? await desiredList(policy) : (lastGood ?? []),
+      await nextList(pins, policy),
     );
     while (launched?.status !== 'stopped' && n8n) {
       endRound();

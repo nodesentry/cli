@@ -67,7 +67,7 @@ n8n ignores the list without the second variable. With it, n8n removes every com
 
 ## Pushing an inventory
 
-`nodesentry n8n push` sends the installed packages to a NodeSentry instance, so the dashboard can alert you about them. It needs `NODESENTRY_INSTANCE_ID` and `NODESENTRY_INSTANCE_TOKEN`. The agent already does this on every sync. Use `push` only for an n8n that runs without the agent.
+`nodesentry n8n push` sends the installed packages to a NodeSentry instance, so the dashboard can alert you about them. It needs `NODESENTRY_INSTANCE_ID` and `NODESENTRY_INSTANCE_TOKEN`. The agent already does this on every sync. Use `push` before the first start of the agent, or for an n8n that runs without it.
 
 ## How the agent works
 
@@ -77,7 +77,8 @@ n8n ignores the list without the second variable. With it, n8n removes every com
 2. It checks each new pin's checksum against `registry.npmjs.org`. A pin that does not match is left out.
 3. When the list changes, it restarts n8n with `N8N_COMMUNITY_PACKAGES` set to that list and `N8N_COMMUNITY_PACKAGES_MANAGED_BY_ENV=true`. n8n installs exactly those packages, each verified by checksum, and removes the rest.
 4. If n8n exits before it is ready, the agent restarts it with the last list that started cleanly. If n8n did not install a pinned version, the agent leaves that package out and restarts once.
-5. It reports what n8n installed, and a summary of `n8n audit` (risk, titles and counts only), back to NodeSentry.
+5. Until an approved list has been applied once, the agent never empties an n8n that has community packages. It starts n8n with the packages it already has, reports them to the dashboard so you can approve them, and says so in its log.
+6. It reports what n8n installed, and a summary of `n8n audit` (risk, titles and counts only), back to NodeSentry.
 
 The agent passes none of its own `NODESENTRY_*` settings to n8n, so workflows cannot read the token.
 
@@ -93,7 +94,11 @@ curl -fsSLO https://github.com/nodesentry/cli/releases/latest/download/nodesentr
 sha256sum -c nodesentry.mjs.sha256
 ```
 
-Register the instance in the [dashboard](https://nodesentry.io/dashboard) to get its id and token. Then mount the file and make it the entrypoint:
+Register the instance in the [dashboard](https://nodesentry.io/dashboard) to get its id and token.
+
+If n8n already has community packages, run `nodesentry n8n push` first and approve every package you want to keep. After the first approval, the agent removes every package that is not approved.
+
+Then mount the file and make it the entrypoint:
 
 ```sh
 docker run -d --name n8n \
@@ -121,7 +126,7 @@ To start n8n some other way, put the command after `--`: `nodesentry n8n agent -
 | `NODESENTRY_API_URL`        | `https://api.nodesentry.io`  | The NodeSentry API                                     |
 | `NODESENTRY_REGISTRY_URL`   | `https://registry.npmjs.org` | Where pins are checked                                 |
 
-Every command reads `NODESENTRY_API_URL` and n8n's own `N8N_USER_FOLDER`. The agent also reads `N8N_PORT` and `N8N_ENDPOINT_HEALTH`. The last list that started cleanly is kept in `~/.n8n/nodesentry/last-good.json`.
+Every command reads `NODESENTRY_API_URL` and n8n's own `N8N_USER_FOLDER`. The agent also reads `N8N_PORT` and `N8N_ENDPOINT_HEALTH`. The last list that started cleanly, and whether approvals have been applied before, are kept in `~/.n8n/nodesentry/last-good.json`.
 
 ## Contributing and security
 

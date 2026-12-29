@@ -28,6 +28,7 @@ const A2 = pin('n8n-nodes-alpha', '1.1.0');
 const B1 = pin('@acme/n8n-nodes-beta', '2.0.0');
 
 const homes: string[] = [];
+const agents: { stop(): Promise<number | undefined> }[] = [];
 
 const AT = expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
 
@@ -36,6 +37,7 @@ function problemsOf(inventory: unknown) {
 }
 
 afterEach(async () => {
+  await Promise.all(agents.splice(0).map((agent) => agent.stop()));
   vi.unstubAllGlobals();
   await Promise.all(
     homes.splice(0).map((home) => rm(home, { recursive: true, force: true })),
@@ -84,6 +86,11 @@ async function lab(extraEnv: Record<string, string> = {}) {
   let output = '';
   const controller = new AbortController();
   let exited: Promise<number> | undefined;
+  const stop = async () => {
+    controller.abort();
+    return exited;
+  };
+  agents.push({ stop });
 
   return {
     api,
@@ -99,11 +106,8 @@ async function lab(extraEnv: Record<string, string> = {}) {
       });
       return exited;
     },
-    async stop() {
-      controller.abort();
-      return exited;
-    },
-    async starts(): Promise<unknown[][]> {
+    stop,
+    async starts(): Promise<(unknown[] | null)[]> {
       const text = await readFile(
         join(n8nFolder, 'starts.jsonl'),
         'utf8',
@@ -127,11 +131,11 @@ async function lab(extraEnv: Record<string, string> = {}) {
         JSON.stringify({ dependencies }),
       );
     },
-    async writeLastGood(pins: unknown[]) {
+    async writeLastGood(pins: unknown[], appliedApprovals?: boolean) {
       await mkdir(join(n8nFolder, 'nodesentry'), { recursive: true });
       await writeFile(
         join(n8nFolder, 'nodesentry', 'last-good.json'),
-        JSON.stringify({ pins }),
+        JSON.stringify({ pins, appliedApprovals }),
       );
     },
     async lastGood() {
@@ -197,6 +201,7 @@ describe('nodesentry n8n agent', () => {
 
   it('runs n8n with packages managed by env and without the agent settings', async () => {
     const agent = await lab();
+    await agent.writeInstalled({});
     agent.start();
     await until(() => agent.api.inventories.length > 0);
     await agent.stop();
@@ -326,16 +331,133 @@ describe('nodesentry n8n agent', () => {
     );
   });
 
-  it('starts with no community packages when it has neither a policy nor a saved list', async () => {
+  it('keeps the installed packages while nothing is approved, then applies the first approval', async () => {
     const agent = await lab();
+    await agent.writeInstalled({ [A1.name]: '1.0.0', [B1.name]: '2.0.0' });
+    agent.registry.publish(A1);
+
+    agent.start();
+    await until(() => agent.api.inventories.length > 3);
+
+    expect(await agent.starts()).toEqual([null]);
+    expect(await agent.installed()).toEqual({
+      [A1.name]: '1.0.0',
+      [B1.name]: '2.0.0',
+    });
+    expect(agent.api.inventories[0]).toMatchObject({
+      packages: [
+        { name: B1.name, version: '2.0.0' },
+        { name: A1.name, version: '1.0.0' },
+      ],
+    });
+    const message =
+      'nothing is approved, so n8n keeps the community packages it has. Approve every package you want to keep at https://nodesentry.io/dashboard';
+    expect(agent.output().split(message)).toHaveLength(2);
+
+    agent.api.policy = { pins: [A1], unpinned: [] };
+    await until(async () => (await agent.starts()).length === 2);
+    await until(async () => !(B1.name in (await agent.installed())));
+    await agent.stop();
+
+    expect(await agent.starts()).toEqual([null, [A1]]);
+    expect(await agent.installed()).toEqual({ [A1.name]: '1.0.0' });
+  });
+
+  it('keeps the installed packages after an earlier agent saved an empty list', async () => {
+    const agent = await lab();
+    await agent.writeLastGood([]);
+    await agent.writeInstalled({ [A1.name]: '1.0.0' });
+
+    agent.start();
+    await until(() => agent.api.inventories.length > 0);
+    await agent.stop();
+
+    expect(await agent.starts()).toEqual([null]);
+    expect(await agent.installed()).toEqual({ [A1.name]: '1.0.0' });
+  });
+
+  it('keeps the installed packages when it has neither a policy nor a saved list', async () => {
+    const agent = await lab();
+    await agent.writeInstalled({ [A1.name]: '1.0.0' });
     agent.api.policyStatus = 403;
 
     agent.start();
     await until(() => agent.api.inventories.length > 0);
     await agent.stop();
 
+    expect(await agent.starts()).toEqual([null]);
+    expect(await agent.installed()).toEqual({ [A1.name]: '1.0.0' });
+    expect(agent.output()).toContain(
+      'there is no approved list to apply, so n8n keeps the community packages it has',
+    );
+  });
+
+  it('keeps the installed packages when no approved package can be applied on the first start', async () => {
+    const agent = await lab();
+    await agent.writeInstalled({ [A1.name]: '1.0.0' });
+    agent.api.policy = { pins: [A1], unpinned: [] };
+
+    agent.start();
+    await until(() => agent.api.inventories.length > 0);
+    await agent.stop();
+
+    expect(await agent.starts()).toEqual([null]);
+    expect(await agent.installed()).toEqual({ [A1.name]: '1.0.0' });
+    expect(agent.output()).toContain(
+      'no approved package can be applied yet, so n8n keeps the community packages it has',
+    );
+  });
+
+  it('does not retry with an empty list when n8n exits while nothing is approved', async () => {
+    const agent = await lab({ FAKE_N8N_CRASHES: '1' });
+    await agent.writeLastGood([]);
+    await agent.writeInstalled({ [A1.name]: '1.0.0' });
+
+    expect(await agent.start()).toBe(1);
+
+    expect(await agent.starts()).toEqual([null]);
+    expect(await agent.installed()).toEqual({ [A1.name]: '1.0.0' });
+  });
+
+  it('removes the last package when its approval is removed while the agent runs', async () => {
+    const agent = await lab();
+    agent.registry.publish(A1);
+    agent.api.policy = { pins: [A1], unpinned: [] };
+
+    agent.start();
+    await until(() => agent.api.inventories.length > 0);
+    agent.api.policy = { pins: [], unpinned: [] };
+    await until(async () => (await agent.starts()).length === 2);
+    await until(async () => !(A1.name in (await agent.installed())));
+    await agent.stop();
+
+    expect(await agent.starts()).toEqual([[A1], []]);
+  });
+
+  it('removes the last package when its approval is removed while the agent is stopped', async () => {
+    const agent = await lab();
+    await agent.writeLastGood([A1]);
+    await agent.writeInstalled({ [A1.name]: '1.0.0' });
+
+    agent.start();
+    await until(() => agent.api.inventories.length > 0);
+    await agent.stop();
+
     expect(await agent.starts()).toEqual([[]]);
-    expect(agent.output()).toContain('starting with no community packages');
+    expect(await agent.installed()).toEqual({});
+  });
+
+  it('retries on the next start when n8n did not remove the last package', async () => {
+    const agent = await lab();
+    await agent.writeLastGood([], true);
+    await agent.writeInstalled({ [A1.name]: '1.0.0' });
+
+    agent.start();
+    await until(() => agent.api.inventories.length > 0);
+    await agent.stop();
+
+    expect(await agent.starts()).toEqual([[]]);
+    expect(await agent.installed()).toEqual({});
   });
 
   it('reports the applied list when it cannot read what n8n installed', async () => {

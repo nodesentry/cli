@@ -30,7 +30,10 @@ if (process.argv[2] === 'audit') {
   process.exit(0);
 }
 
-const list = JSON.parse(process.env.N8N_COMMUNITY_PACKAGES ?? '[]');
+const managed = process.env.N8N_COMMUNITY_PACKAGES_MANAGED_BY_ENV === 'true';
+const list = managed
+  ? JSON.parse(process.env.N8N_COMMUNITY_PACKAGES ?? '[]')
+  : null;
 appendFileSync(
   join(folder, 'starts.jsonl'),
   `${JSON.stringify({
@@ -42,7 +45,7 @@ appendFileSync(
   })}\n`,
 );
 
-for (const entry of list) {
+for (const entry of list ?? []) {
   if (!entry.checksum) {
     console.error(`no checksum available for '${entry.name}@${entry.version}'`);
     process.exit(1);
@@ -50,13 +53,15 @@ for (const entry of list) {
   if (entry.name === process.env.FAKE_N8N_CRASH_ON) process.exit(1);
 }
 
+if (process.env.FAKE_N8N_CRASHES) process.exit(1);
+
 mkdirSync(nodes, { recursive: true });
 const installed = existsSync(packageJson)
   ? JSON.parse(readFileSync(packageJson, 'utf8')).dependencies
   : {};
 const failing = process.env.FAKE_N8N_CHECKSUM_FAILS;
-const dependencies = {};
-for (const entry of list) {
+const dependencies = managed ? {} : installed;
+for (const entry of list ?? []) {
   if (entry.name === failing) {
     if (installed[entry.name]) dependencies[entry.name] = installed[entry.name];
   } else {

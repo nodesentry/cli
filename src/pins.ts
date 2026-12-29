@@ -2,6 +2,8 @@ import { type PolicyResponse, exactPackage } from '@nodesentry/agent-contracts';
 
 export type Pin = PolicyResponse['pins'][number];
 
+export type PackageList = Pin[] | 'as_installed';
+
 const INTEGRITY = /^sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}$/;
 
 export function isWritable(pin: Pin): boolean {
@@ -18,7 +20,8 @@ export function packageList(pins: readonly Pin[]): Pin[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function sameList(a: readonly Pin[], b: readonly Pin[]): boolean {
+export function sameList(a: PackageList, b: PackageList): boolean {
+  if (a === 'as_installed' || b === 'as_installed') return a === b;
   return JSON.stringify(packageList(a)) === JSON.stringify(packageList(b));
 }
 
