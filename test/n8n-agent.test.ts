@@ -36,6 +36,11 @@ function problemsOf(inventory: unknown) {
   return (inventory as { problems?: unknown[] }).problems;
 }
 
+function reports(inventory: unknown, name: string) {
+  const { packages } = inventory as { packages: { name: string }[] };
+  return packages.some((entry) => entry.name === name);
+}
+
 afterEach(async () => {
   await Promise.all(agents.splice(0).map((agent) => agent.stop()));
   vi.unstubAllGlobals();
@@ -356,7 +361,7 @@ describe('nodesentry n8n agent', () => {
 
     agent.api.policy = { pins: [A1], unpinned: [] };
     await until(async () => (await agent.starts()).length === 2);
-    await until(async () => !(B1.name in (await agent.installed())));
+    await until(() => !reports(agent.api.inventories.at(-1), B1.name));
     await agent.stop();
 
     expect(await agent.starts()).toEqual([null, [A1]]);
@@ -448,7 +453,7 @@ describe('nodesentry n8n agent', () => {
     await until(() => agent.api.inventories.length > 0);
     agent.api.policy = { pins: [], unpinned: [] };
     await until(async () => (await agent.starts()).length === 2);
-    await until(async () => !(A1.name in (await agent.installed())));
+    await until(() => !reports(agent.api.inventories.at(-1), A1.name));
     await agent.stop();
 
     expect(await agent.starts()).toEqual([[A1], []]);
