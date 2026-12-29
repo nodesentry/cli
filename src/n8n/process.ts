@@ -2,14 +2,14 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { Log } from '~/log';
-import type { Pin } from '~/pins';
+import type { PackageList } from '~/pins';
 
 type Exit = { code: number | null; signal: string | null };
 
 type Started = { status: 'ready' } | ({ status: 'exited' } & Exit);
 
 export type N8nProcess = {
-  readonly pins: readonly Pin[];
+  readonly list: PackageList;
   readonly exited: Promise<Exit>;
   stop(): Promise<void>;
 };
@@ -17,7 +17,7 @@ export type N8nProcess = {
 type StartOptions = {
   command: readonly string[];
   env: NodeJS.ProcessEnv;
-  pins: readonly Pin[];
+  list: PackageList;
   readinessUrl: string;
   readyTimeoutMs: number;
   log: Log;
@@ -53,8 +53,12 @@ export async function startN8n(
     stdio: 'inherit',
     env: {
       ...options.env,
-      N8N_COMMUNITY_PACKAGES: JSON.stringify(options.pins),
-      N8N_COMMUNITY_PACKAGES_MANAGED_BY_ENV: 'true',
+      ...(options.list === 'as_installed'
+        ? {}
+        : {
+            N8N_COMMUNITY_PACKAGES: JSON.stringify(options.list),
+            N8N_COMMUNITY_PACKAGES_MANAGED_BY_ENV: 'true',
+          }),
     },
   });
   let hasExited = false;
@@ -63,7 +67,7 @@ export async function startN8n(
     return exit;
   });
   const n8n: N8nProcess = {
-    pins: options.pins,
+    list: options.list,
     exited,
     async stop() {
       if (!hasExited) child.kill('SIGTERM');
