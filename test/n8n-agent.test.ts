@@ -419,6 +419,26 @@ describe('nodesentry n8n agent', () => {
     expect(await agent.installed()).toEqual({ [A1.name]: '1.0.0' });
   });
 
+  it('goes back to the installed packages when n8n exits on the first approved list', async () => {
+    const agent = await lab({ FAKE_N8N_CRASH_ON: B1.name });
+    await agent.writeInstalled({ [A1.name]: '1.0.0' });
+    agent.registry.publish(B1);
+
+    agent.start();
+    await until(() => agent.api.inventories.length > 0);
+    agent.api.policy = { pins: [B1], unpinned: [] };
+    await until(async () => (await agent.starts()).length === 3);
+    const pushed = agent.api.inventories.length;
+    await until(() => agent.api.inventories.length > pushed + 2);
+    await agent.stop();
+
+    expect(await agent.starts()).toEqual([null, [B1], null]);
+    expect(await agent.installed()).toEqual({ [A1.name]: '1.0.0' });
+    expect(problemsOf(agent.api.inventories.at(-1))).toEqual([
+      { kind: 'start_failed', at: AT },
+    ]);
+  });
+
   it('removes the last package when its approval is removed while the agent runs', async () => {
     const agent = await lab();
     agent.registry.publish(A1);

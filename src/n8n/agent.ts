@@ -172,7 +172,7 @@ export async function runN8nAgent(
     return started;
   }
 
-  async function remember(pins: Pin[], applied = pins) {
+  async function remember(pins: Pin[], applied: Pin[]) {
     lastGood = {
       pins,
       appliedApprovals: lastGood?.appliedApprovals || applied.length > 0,
@@ -183,6 +183,7 @@ export async function runN8nAgent(
   }
 
   async function launch(list: PackageList): Promise<Launched> {
+    const previous = n8n?.list;
     await n8n?.stop();
     const first = await start(list);
     if (signal.aborted) return { status: 'stopped', code: 0 };
@@ -191,7 +192,8 @@ export async function runN8nAgent(
     log(`n8n exited with code ${code} before it was ready`);
     if (list === 'as_installed') return { status: 'stopped', code };
     crashedList = list;
-    const fallback = lastGood?.pins ?? [];
+    const fallback =
+      previous === 'as_installed' ? previous : (lastGood?.pins ?? []);
     if (sameList(fallback, list)) return { status: 'stopped', code };
     log('restarting n8n with the last list that started cleanly');
     const second = await start(fallback);
@@ -211,18 +213,14 @@ export async function runN8nAgent(
     }
     const missing =
       installed.status === 'read' ? notInstalled(list, installed.packages) : [];
-    if (missing.length === 0) {
-      await remember(list);
-      return launched;
-    }
     for (const pin of missing) {
       log(`n8n did not install ${describe(pin)}; leaving it out`);
       leftOut.set(pinKey(pin), pin);
     }
     const rest = list.filter((pin) => !missing.includes(pin));
-    const relaunched = await launch(rest);
-    if (relaunched.status === 'ready') await remember(rest, list);
-    return relaunched;
+    const outcome = missing.length > 0 ? await launch(rest) : launched;
+    if (outcome.status === 'ready') await remember(rest, list);
+    return outcome;
   }
 
   function currentProblems(unverified: boolean): AgentProblem[] {
